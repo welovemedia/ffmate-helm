@@ -1,0 +1,145 @@
+{{- include "ffmate.validate" . }}
+{{- $f := .Values.ffmate }}
+{{- $sqlite := not .Values.externalDatabase.existingSecret }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ffmate.fullname" . }}
+  labels:
+    {{- include "ffmate.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  strategy:
+    # SQLite lives on a ReadWriteOnce volume, so the old pod must stop before the new one starts
+    type: {{ $sqlite | ternary "Recreate" "RollingUpdate" }}
+  selector:
+    matchLabels:
+      {{- include "ffmate.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "ffmate.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "ffmate.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ .Chart.Name }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          command: [/app/ffmate, server]
+          args:
+            # Must listen on all interfaces so the Service and the probes can reach the pod
+            - --host=0.0.0.0
+            - --port={{ $f.port }}
+            - --database={{ $sqlite | ternary "/app/db/sqlite.db" "$(FFMATE_DATABASE)" }}
+            - --ffmpeg={{ $f.ffmpeg }}
+            - --max-concurrent-tasks={{ $f.maxConcurrentTasks }}
+            - --debug={{ $f.debug }}
+            - --send-telemetry={{ $f.sendTelemetry }}
+            # Only stops ffmate from opening a browser on startup; the web UI is still served
+            - --no-ui
+            - --identifier={{ $f.identifier | default "$(POD_NAME)" }}
+            {{- with $f.labels }}
+            - --labels={{ join "," . }}
+            {{- end }}
+            {{- if $f.basicAuth.existingSecret }}
+            - --basic-auth=$(FFMATE_BASIC_AUTH_USER):$(FFMATE_BASIC_AUTH_PASSWORD)
+            {{- end }}
+            {{- range $f.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            {{- with .Values.externalDatabase.existingSecret }}
+            - name: FFMATE_DATABASE
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . }}
+                  key: {{ $.Values.externalDatabase.uriKey }}
+            {{- end }}
+            {{- with $f.basicAuth }}
+            {{- if .existingSecret }}
+            - name: FFMATE_BASIC_AUTH_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .existingSecret }}
+                  key: {{ .userKey }}
+            - name: FFMATE_BASIC_AUTH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .existingSecret }}
+                  key: {{ .passwordKey }}
+            {{- end }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ $f.port }}
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            {{- if $sqlite }}
+            - name: db
+              mountPath: /app/db
+            {{- end }}
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        {{- if $sqlite }}
+        - name: db
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ .Values.persistence.existingClaim | default (include "ffmate.fullname" .) }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        {{- end }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

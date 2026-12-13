@@ -1,0 +1,147 @@
+image:
+  # -- Image repository
+  repository: ghcr.io/welovemedia/ffmate
+  # -- Image tag. Defaults to the chart appVersion.
+  tag: ""
+  # -- Image pull policy
+  pullPolicy: IfNotPresent
+
+# -- Override the chart name
+nameOverride: ""
+# -- Override the full resource name
+fullnameOverride: ""
+
+# -- Number of replicas. More than 1 requires externalDatabase (ffmate cluster mode).
+replicaCount: 1
+
+autoscaling:
+  # -- Enable the HorizontalPodAutoscaler. Requires externalDatabase; replaces replicaCount.
+  enabled: false
+  # -- Minimum number of replicas
+  minReplicas: 1
+  # -- Maximum number of replicas
+  maxReplicas: 5
+  # -- Target average CPU utilization (needs resources.requests.cpu)
+  targetCPUUtilizationPercentage: 80
+
+# ffmate server startup parameters. Each key maps to a CLI flag.
+ffmate:
+  # -- `--port`: port ffmate listens on inside the container
+  port: 3000
+  # -- `--ffmpeg`: path to the ffmpeg binary (bundled in the image)
+  ffmpeg: /usr/local/bin/ffmpeg
+  # -- `--max-concurrent-tasks`: maximum number of tasks running at the same time, per instance
+  maxConcurrentTasks: 3
+  # -- `--debug`: debug namespaces, e.g. "info:?,warn:?,error:?" or "*" for everything
+  debug: "info:?,warn:?,error:?"
+  # -- `--send-telemetry`: send anonymous telemetry data
+  sendTelemetry: true
+  # -- `--identifier`: unique instance identifier. Empty = pod name.
+  identifier: ""
+  # -- `--labels`: instance labels used to route tasks in cluster mode, e.g. [gpu, eu]
+  labels: []
+  basicAuth:
+    # -- `--basic-auth`: existing secret with the credentials, e.g. of type kubernetes.io/basic-auth.
+    # Empty = basic auth disabled.
+    existingSecret: ""
+    # -- Key in the secret holding the username
+    userKey: username
+    # -- Key in the secret holding the password
+    passwordKey: password
+  # -- Any additional flags, e.g. ["--some-flag=value"]
+  extraArgs: []
+
+externalDatabase:
+  # -- Existing secret with a PostgreSQL URI. Empty = SQLite on the PVC (/app/db/sqlite.db).
+  # Set = PostgreSQL (ffmate cluster mode). The database is not deployed by this chart.
+  # URI format: postgresql://user:password@host:5432/dbname?sslmode=disable (URL-encode special characters)
+  existingSecret: ""
+  # -- Key in the secret holding the URI
+  uriKey: uri
+
+# SQLite storage. Not used with externalDatabase.
+persistence:
+  # -- Store the SQLite database on a PVC. If false, data is lost when the pod restarts.
+  enabled: true
+  # -- Use an existing PVC instead of creating one
+  existingClaim: ""
+  # -- Storage class for the PVC. Empty = cluster default.
+  storageClass: ""
+  # -- Size of the PVC
+  size: 1Gi
+
+# -- Additional volumes, e.g. media shares or watchfolders
+extraVolumes: []
+#  - name: media
+#    nfs:
+#      server: nas.local
+#      path: /export/media
+
+# -- Additional volume mounts for the ffmate container
+extraVolumeMounts: []
+#  - name: media
+#    mountPath: /media
+
+# -- Additional environment variables
+extraEnv: []
+#  - name: TZ
+#    value: Europe/Berlin
+
+serviceAccount:
+  # -- Create a ServiceAccount
+  create: true
+  # -- Mount the ServiceAccount token. ffmate does not use the Kubernetes API.
+  automount: false
+  # -- ServiceAccount annotations
+  annotations: {}
+  # -- ServiceAccount name. Empty = generated from the full name.
+  name: ""
+
+service:
+  # -- Service type: ClusterIP, NodePort or LoadBalancer
+  type: ClusterIP
+  # -- Service port
+  port: 3000
+
+ingress:
+  # -- Enable the Ingress
+  enabled: false
+  # -- Ingress class name
+  className: ""
+  # -- Ingress annotations
+  annotations: {}
+  #  cert-manager.io/cluster-issuer: letsencrypt
+  # -- Ingress hosts and paths
+  hosts:
+    - host: ffmate.local
+      paths:
+        - path: /
+          pathType: Prefix
+  # -- Ingress TLS configuration
+  tls: []
+  #  - secretName: ffmate-tls
+  #    hosts:
+  #      - ffmate.local
+
+# -- Container resources
+resources: {}
+#  requests:
+#    cpu: 500m
+#    memory: 512Mi
+#  limits:
+#    memory: 4Gi
+
+# -- Pod annotations
+podAnnotations: {}
+# -- Additional pod labels
+podLabels: {}
+# -- Pod security context
+podSecurityContext: {}
+# -- Container security context
+securityContext: {}
+# -- Node selector
+nodeSelector: {}
+# -- Tolerations
+tolerations: []
+# -- Affinity rules
+affinity: {}

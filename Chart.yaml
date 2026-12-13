@@ -1,0 +1,17 @@
+apiVersion: v2
+name: ffmate
+description: FFmate - an automation layer on top of FFmpeg (queue, presets, watchfolders, webhooks, web UI)
+type: application
+version: 0.1.0
+appVersion: "v2.3.0"
+home: https://ffmate.io
+sources:
+  - https://github.com/welovemedia/ffmate
+keywords:
+  - ffmate
+  - ffmpeg
+  - transcoding
+  - video
+maintainers:
+  - name: YoSev
+    email: severinsiebertz@googlemail.com

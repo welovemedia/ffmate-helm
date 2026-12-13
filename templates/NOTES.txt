@@ -1,0 +1,25 @@
+FFmate is running ({{ if .Values.externalDatabase.existingSecret }}PostgreSQL{{ else }}SQLite{{ end }}).
+
+Access the web UI:
+{{- if .Values.ingress.enabled }}
+{{- range $host := .Values.ingress.hosts }}
+{{- range .paths }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ $host.host }}{{ .path | trimSuffix "/" }}/ui
+{{- end }}
+{{- end }}
+{{- else if contains "LoadBalancer" .Values.service.type }}
+  export SERVICE_IP=$(kubectl get svc -n {{ .Release.Namespace }} {{ include "ffmate.fullname" . }} -o jsonpath="{.status.loadBalancer.ingress[0].ip}")
+  echo http://$SERVICE_IP:{{ .Values.service.port }}/ui
+{{- else if contains "NodePort" .Values.service.type }}
+  export NODE_PORT=$(kubectl get svc -n {{ .Release.Namespace }} {{ include "ffmate.fullname" . }} -o jsonpath="{.spec.ports[0].nodePort}")
+  export NODE_IP=$(kubectl get nodes -o jsonpath="{.items[0].status.addresses[0].address}")
+  echo http://$NODE_IP:$NODE_PORT/ui
+{{- else }}
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "ffmate.fullname" . }} 3000:{{ .Values.service.port }}
+  then open http://127.0.0.1:3000/ui
+{{- end }}
+{{- if not .Values.ffmate.basicAuth.existingSecret }}
+
+WARNING: basic auth is disabled. Anyone who can reach FFmate can run pre/post-processing scripts.
+Set ffmate.basicAuth.existingSecret to enable it.
+{{- end }}
